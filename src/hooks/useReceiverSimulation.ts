@@ -68,8 +68,8 @@ export function useReceiverSimulation() {
   const [simLossRatePct, setSimLossRatePct] = useState(0.2);
   const [audibleTestTone, setAudibleTestTone] = useState(false);
 
-  const [bufferMs, setBufferMs] = useState(15);
-  const [volume, setVolume] = useState(85);
+  const [bufferMs, setBufferMs] = useState(40);
+  const [volume, setVolume] = useState(50);
   const [muted, setMuted] = useState(false);
 
   const [qrSvg, setQrSvg] = useState<string>("");
@@ -98,7 +98,7 @@ export function useReceiverSimulation() {
     lost: 0,
     late: 0,
     underruns: 0,
-    fillMs: 15,
+    fillMs: 40,
     jitterMs: 1.1,
   });
 

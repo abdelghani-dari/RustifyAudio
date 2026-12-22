@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Mic, MicOff, Radio, Smartphone } from "lucide-react";
+import { ArrowLeft, Download, Mic, MicOff, Radio, Square } from "lucide-react";
 import { RustifyLogo } from "./RustifyLogo";
-import { PWAInstallButton } from "./PWAInstallButton";
 
 interface MobileSenderViewProps {
   initialToken: string;
+  androidDownloadUrl: string;
   onExitMobile: () => void;
-  onOpenAndroidDownload: () => void;
 }
 
 const RTC_CONFIG: RTCConfiguration = {
@@ -15,18 +14,14 @@ const RTC_CONFIG: RTCConfiguration = {
 
 export function MobileSenderView({
   initialToken,
+  androidDownloadUrl,
   onExitMobile,
-  onOpenAndroidDownload,
 }: MobileSenderViewProps) {
   const [pairCode, setPairCode] = useState(initialToken);
   const [status, setStatus] = useState<
     "idle" | "connecting" | "waiting-pc" | "streaming" | "error"
   >("idle");
-  const [statusNote, setStatusNote] = useState(
-    initialToken
-      ? "Desktop QR detected. Tap Start Streaming to send live audio."
-      : "Enter the pairing token shown on your PC or scan its QR code."
-  );
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [micMuted, setMicMuted] = useState(false);
   const [levelPct, setLevelPct] = useState(0);
 
@@ -60,7 +55,6 @@ export function MobileSenderView({
     setLevelPct(0);
     setMicMuted(false);
     setStatus("idle");
-    setStatusNote("Stream stopped. Tap Start Streaming anytime to reconnect.");
   }, []);
 
   useEffect(() => {
@@ -81,13 +75,13 @@ export function MobileSenderView({
     const cleanToken = pairCode.trim();
     if (!cleanToken) {
       setStatus("error");
-      setStatusNote("Please enter the pairing code from your PC screen.");
+      setErrorMsg("Enter desktop code");
       return;
     }
 
     stopStreaming();
+    setErrorMsg(null);
     setStatus("connecting");
-    setStatusNote("Requesting low-latency microphone capture...");
 
     let mediaStream: MediaStream;
     try {
@@ -103,15 +97,12 @@ export function MobileSenderView({
       });
     } catch {
       setStatus("error");
-      setStatusNote(
-        "Microphone permission was denied. Allow microphone access in your browser and try again."
-      );
+      setErrorMsg("Microphone permission required");
       return;
     }
 
     streamRef.current = mediaStream;
 
-    // Live RMS audio level meter
     try {
       const ctx = new AudioContext();
       const src = ctx.createMediaStreamSource(mediaStream);
@@ -134,7 +125,7 @@ export function MobileSenderView({
       };
       rafRef.current = requestAnimationFrame(tick);
     } catch {
-      // Optional meter
+      // Optional level meter
     }
 
     const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -142,9 +133,7 @@ export function MobileSenderView({
     wsRef.current = ws;
 
     const initiateOffer = async () => {
-      if (pcRef.current) {
-        pcRef.current.close();
-      }
+      if (pcRef.current) pcRef.current.close();
       const pc = new RTCPeerConnection(RTC_CONFIG);
       pcRef.current = pc;
 
@@ -159,20 +148,18 @@ export function MobileSenderView({
       pc.onconnectionstatechange = () => {
         if (pc.connectionState === "connected") {
           setStatus("streaming");
-          setStatusNote("Streaming live 48 kHz audio directly to your Windows PC.");
         } else if (
           pc.connectionState === "failed" ||
           pc.connectionState === "disconnected"
         ) {
           setStatus("waiting-pc");
-          setStatusNote("Connection interrupted. Waiting for desktop receiver...");
         }
       };
 
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       if (ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: "source-update", source: "Phone Mic (WebRTC)" }));
+        ws.send(JSON.stringify({ type: "source-update", source: "Phone Mic" }));
         ws.send(JSON.stringify({ type: "offer", sdp: offer }));
       }
     };
@@ -192,16 +179,11 @@ export function MobileSenderView({
 
         if (msg.type === "joined") {
           if (msg.peerPresent) {
-            setStatusNote("Desktop found. Establishing direct WebRTC audio link...");
             await initiateOffer();
           } else {
             setStatus("waiting-pc");
-            setStatusNote(
-              "Waiting for your PC receiver to come online with this pairing code..."
-            );
           }
         } else if (msg.type === "peer-ready") {
-          setStatusNote("Desktop receiver ready. Connecting audio...");
           await initiateOffer();
         } else if (msg.type === "answer" && msg.sdp && pcRef.current) {
           await pcRef.current.setRemoteDescription(new RTCSessionDescription(msg.sdp));
@@ -209,175 +191,151 @@ export function MobileSenderView({
           await pcRef.current.addIceCandidate(new RTCIceCandidate(msg.candidate));
         } else if (msg.type === "peer-disconnected") {
           setStatus("waiting-pc");
-          setStatusNote("Desktop receiver paused. Waiting to reconnect...");
         }
       } catch {
         setStatus("error");
-        setStatusNote("Could not complete WebRTC handshake. Tap Start to retry.");
+        setErrorMsg("Connection failed");
       }
     };
 
     ws.onerror = () => {
       setStatus("error");
-      setStatusNote("Signaling connection failed. Check your Wi-Fi connection.");
+      setErrorMsg("Network unavailable");
     };
   };
 
-  const isStreamingOrActive =
+  const isActive =
     status === "streaming" || status === "connecting" || status === "waiting-pc";
 
   const statusTone =
     status === "streaming"
-      ? "text-[#22C55E]"
+      ? "text-[#4ADE80]"
       : status === "error"
-        ? "text-[#EF4444]"
+        ? "text-[#FCA5A5]"
         : status === "connecting" || status === "waiting-pc"
           ? "text-[#FB923C]"
           : "text-[#A1A1AA]";
 
-  const statusHeadline =
+  const statusText =
     status === "streaming"
-      ? "Streaming Live"
+      ? "Streaming · 48 kHz"
       : status === "connecting"
         ? "Connecting..."
         : status === "waiting-pc"
-          ? "Waiting for PC"
+          ? "Waiting for PC..."
           : status === "error"
-            ? "Connection Error"
-            : "Ready to Stream";
+            ? errorMsg ?? "Error"
+            : "Ready";
 
   return (
     <div className="min-h-screen bg-[#09090B] text-[#FAFAFA] flex flex-col">
-      {/* Compact Mobile Top App Bar (<= 15% viewport height) */}
-      <header className="sticky top-0 z-30 h-14 px-4 bg-[#09090B]/95 backdrop-blur-md border-b border-[#1F1F23] flex items-center justify-between gap-3">
+      {/* Compact Back Bar */}
+      <header className="h-14 px-4 flex items-center justify-between">
         <button
           type="button"
           onClick={() => {
             stopStreaming();
             onExitMobile();
           }}
-          className="min-h-[44px] min-w-[44px] -ml-2 inline-flex items-center justify-center text-[#A1A1AA] hover:text-[#FAFAFA] transition-colors"
-          aria-label="Back to desktop home"
+          className="min-h-[44px] min-w-[44px] -ml-1 inline-flex items-center justify-center rounded-xl text-[#A1A1AA] hover:text-[#FAFAFA] transition-colors cursor-pointer"
+          aria-label="Back"
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
 
-        <div className="flex items-center gap-2 min-w-0">
-          <RustifyLogo size={22} />
-          <span className="font-display text-sm font-semibold truncate">
-            Mobile Sender
-          </span>
-        </div>
-
-        <PWAInstallButton label="Install" variant="subtle" />
+        <a
+          href={androidDownloadUrl}
+          download="rustifyAudio-android.apk"
+          rel="noopener noreferrer"
+          className="h-9 px-3.5 inline-flex items-center gap-2 rounded-xl bg-[#131318] border border-[#2A2A34] text-xs font-semibold text-[#FAFAFA] hover:border-[#FB923C]/60 transition-colors whitespace-nowrap"
+        >
+          <Download className="w-3.5 h-3.5 text-[#FB923C]" />
+          <span>Get APK</span>
+        </a>
       </header>
 
-      {/* Main Content */}
-      <main className="flex-1 max-w-md w-full mx-auto px-5 py-6 flex flex-col justify-between gap-6">
-        <div className="space-y-6">
-          {/* Status Summary */}
-          <div className="p-5 bg-[#111114] border border-[#27272A] rounded-2xl space-y-4">
-            <div className="flex items-center justify-between">
-              <span className={`text-sm font-semibold ${statusTone}`}>
-                {statusHeadline}
-              </span>
-              <span className="font-mono text-xs tabular-nums text-[#71717A]">
-                48 kHz WebRTC
-              </span>
-            </div>
-
-            <p className="text-sm text-[#A1A1AA] leading-relaxed">{statusNote}</p>
-
-            {/* Live Input Signal Bar */}
-            <div className="space-y-1.5 pt-1">
-              <div className="flex items-center justify-between text-xs text-[#71717A]">
-                <span>Input Level</span>
-                <span className="font-mono tabular-nums text-[#FAFAFA]">
-                  {micMuted ? "Muted" : `${levelPct}%`}
-                </span>
-              </div>
-              <div className="h-2 w-full bg-[#09090B] rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-[#FB923C] to-[#EA580C] transition-all duration-75"
-                  style={{ width: `${micMuted ? 0 : levelPct}%` }}
-                />
-              </div>
-            </div>
+      {/* Ultra-Minimalist Centered Mobile Stage */}
+      <main className="flex-1 w-full max-w-sm mx-auto px-6 pb-8 pt-6 flex flex-col justify-between">
+        {/* Top Brand Identity */}
+        <div className="flex flex-col items-center text-center">
+          <div className="p-1 rounded-2xl shadow-[0_12px_32px_rgba(234,88,12,0.2)]">
+            <RustifyLogo size={60} />
           </div>
+          <h1 className="mt-4 font-display text-2xl font-bold tracking-tight text-[#FAFAFA]">
+            rustifyAudio
+          </h1>
+          <span className={`mt-2 text-sm font-medium ${statusTone}`}>
+            {statusText}
+          </span>
 
-          {/* Pairing Code Input */}
-          <div className="space-y-2">
-            <label
-              htmlFor="mobile-pair-code"
-              className="block text-xs font-medium text-[#A1A1AA]"
-            >
-              Desktop Pairing Token
-            </label>
-            <input
-              id="mobile-pair-code"
-              type="text"
-              value={pairCode}
-              disabled={isStreamingOrActive}
-              onChange={(e) => setPairCode(e.target.value)}
-              placeholder="Paste token from PC"
-              className="w-full h-12 px-4 bg-[#111114] border border-[#27272A] rounded-xl text-sm font-mono tabular-nums text-[#FAFAFA] placeholder:text-[#52525B] focus:outline-none focus:border-[#F97316] disabled:opacity-60"
-            />
-          </div>
-
-          {/* Honest Android System Audio Note */}
-          <div className="p-4 bg-[#111114] border border-[#27272A] rounded-2xl flex items-start gap-3">
-            <Smartphone className="w-4 h-4 text-[#FB923C] mt-0.5 shrink-0" />
-            <div className="space-y-1.5">
-              <p className="text-xs text-[#A1A1AA] leading-relaxed">
-                Web browsers stream your phone microphone live immediately. Need internal Android app playback (YouTube, Spotify, games)?
-              </p>
-              <button
-                type="button"
-                onClick={onOpenAndroidDownload}
-                className="text-xs font-medium text-[#FB923C] hover:underline"
-              >
-                Get the native Android .apk via GitHub Builder
-              </button>
+          {/* Clean Gradient Input Signal Bar */}
+          <div className="mt-8 w-full space-y-2">
+            <div className="h-3 w-full rounded-full bg-[#18181D] border border-[#27272E] overflow-hidden">
+              <div
+                className="h-full rounded-full transition-all duration-75"
+                style={{
+                  width: `${micMuted ? 0 : levelPct}%`,
+                  background:
+                    "linear-gradient(90deg, #C2410C 0%, #EA580C 35%, #F97316 70%, #FDBA74 100%)",
+                }}
+              />
             </div>
           </div>
         </div>
 
-        {/* Bottom Thumb-Zone Controls (>= 48px targets) */}
-        <div className="space-y-3 pb-2">
-          {isStreamingOrActive && (
+        {/* Thumb-Zone Controls */}
+        <div className="space-y-3.5">
+          <input
+            id="mobile-pair-code"
+            type="text"
+            value={pairCode}
+            disabled={isActive}
+            onChange={(e) => setPairCode(e.target.value)}
+            placeholder="Desktop code"
+            aria-label="Desktop pairing code"
+            className="w-full h-13 px-4 bg-[#111116] border border-[#2A2A34] rounded-2xl text-center text-sm font-mono tabular-nums tracking-wider text-[#FAFAFA] placeholder:text-[#52525B] focus:outline-none focus:border-[#FB923C] disabled:opacity-55"
+          />
+
+          {isActive && (
             <button
               type="button"
               onClick={toggleMicMute}
-              className={`w-full h-12 rounded-xl border text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors ${
+              className={`w-full h-13 rounded-2xl border text-sm font-semibold inline-flex items-center justify-center gap-3 transition-all active:scale-[0.985] cursor-pointer ${
                 micMuted
-                  ? "bg-[#18181B] border-[#EF4444]/60 text-[#FCA5A5]"
-                  : "bg-[#111114] border-[#27272A] text-[#FAFAFA]"
+                  ? "bg-[#1D1214] border-[#EF4444]/55 text-[#FCA5A5]"
+                  : "bg-[#131318] border-[#2C2C36] text-[#FAFAFA] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
               }`}
             >
-              {micMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-              <span>{micMuted ? "Unmute Microphone" : "Mute Microphone"}</span>
+              {micMuted ? (
+                <MicOff className="w-4 h-4 shrink-0" />
+              ) : (
+                <Mic className="w-4 h-4 shrink-0" />
+              )}
+              <span>{micMuted ? "Unmute" : "Mute"}</span>
             </button>
           )}
 
           <button
             type="button"
             onClick={() => {
-              if (isStreamingOrActive) {
+              if (isActive) {
                 stopStreaming();
               } else {
                 void startStreaming();
               }
             }}
-            className={`w-full h-14 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2.5 transition-all active:scale-[0.98] ${
-              isStreamingOrActive
-                ? "bg-[#18181B] border border-[#EF4444]/50 text-[#FCA5A5]"
-                : "bg-gradient-to-r from-[#FB923C] via-[#F97316] to-[#EA580C] text-[#09090B]"
+            className={`w-full h-14 rounded-2xl text-sm font-semibold inline-flex items-center justify-center gap-3 transition-all active:scale-[0.985] cursor-pointer ${
+              isActive
+                ? "bg-[#1B1215] border border-[#EF4444]/55 text-[#FCA5A5]"
+                : "bg-gradient-to-r from-[#FDBA74] via-[#FB923C] to-[#EA580C] text-[#09090B] border border-[#FDBA74]/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_10px_28px_rgba(234,88,12,0.28)]"
             }`}
           >
-            <Radio className="w-4 h-4" />
-            <span>
-              {isStreamingOrActive ? "Stop Streaming" : "Start Streaming to PC"}
-            </span>
+            {isActive ? (
+              <Square className="w-4 h-4 fill-current shrink-0" />
+            ) : (
+              <Radio className="w-4 h-4 shrink-0" />
+            )}
+            <span>{isActive ? "Stop" : "Start Stream"}</span>
           </button>
         </div>
       </main>

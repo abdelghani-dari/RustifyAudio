@@ -38,7 +38,7 @@ jobs:
         working-directory: monorepo/desktop
         run: npx tauri icon src-tauri/icons/icon.png
 
-      - name: Compile Windows 11 Tauri v2 release installer
+      - name: Compile Windows 11 per-user NSIS installer
         working-directory: monorepo/desktop
         run: npx tauri build
 
@@ -73,9 +73,26 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Prepare persistent Android signing keystore (when configured)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          fi
+
       - name: Build signed Android release APK
         working-directory: monorepo/android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle assembleRelease --no-daemon
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
 
       - name: Stage Android APK
         run: |
@@ -89,10 +106,20 @@ jobs:
           path: dist-release/rustifyAudio-android.apk
 
   publish-release:
-    name: Publish Direct Download Release
+    name: Publish Verified Release
     needs: [build-windows, build-android]
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository for version metadata
+        uses: actions/checkout@v4
+
+      - name: Read app version
+        id: meta
+        run: |
+          VERSION=$(node -e "console.log(require('./monorepo/desktop/src-tauri/tauri.conf.json').version)")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+
       - name: Download Windows installer
         uses: actions/download-artifact@v4
         with:
@@ -105,12 +132,17 @@ jobs:
           name: rustifyAudio-android
           path: release-assets
 
-      - name: Publish GitHub Release with direct EXE & APK links
+      - name: Generate SHA-256 verification checksums
+        working-directory: release-assets
+        run: sha256sum rustifyAudio-windows-setup.exe rustifyAudio-android.apk > SHA256SUMS.txt
+
+      - name: Publish GitHub Release with direct EXE, APK & SHA256SUMS
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.0
-          name: rustifyAudio v0.1.0
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: rustifyAudio ${{ steps.meta.outputs.tag }}
           make_latest: true
           files: |
             release-assets/rustifyAudio-windows-setup.exe
             release-assets/rustifyAudio-android.apk
+            release-assets/SHA256SUMS.txt

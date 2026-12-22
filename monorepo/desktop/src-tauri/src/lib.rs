@@ -1,6 +1,7 @@
 mod audio;
 mod network;
 mod protocol;
+mod updater;
 
 use audio::{list_output_devices, start_output_stream_resilient, AudioDeviceInfo, RING_BUFFER_CAPACITY_SAMPLES};
 use cpal::Stream;
@@ -17,7 +18,8 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{SystemTime, UNIX_EPOCH};
-use tauri::State;
+use tauri::{AppHandle, State};
+use updater::UpdateInfo;
 
 struct ActiveSession {
     _audio_stream: Stream,
@@ -51,8 +53,8 @@ impl AppController {
             port: DEFAULT_UDP_PORT,
             token: generate_session_token(),
             channels: 2,
-            target_buffer_ms: 15,
-            volume: 0.85,
+            target_buffer_ms: 40,
+            volume: 0.50,
             muted: false,
             selected_device_id: None,
             active: None,
@@ -339,6 +341,35 @@ fn get_stats(state: State<'_, ManagedState>) -> Result<ReceiverStats, String> {
     })
 }
 
+#[tauri::command]
+async fn check_for_update() -> Result<UpdateInfo, String> {
+    tauri::async_runtime::spawn_blocking(updater::check_latest_release)
+        .await
+        .map_err(|e| format!("Update check task failed: {e}"))?
+}
+
+#[tauri::command]
+async fn download_and_install_update(
+    download_url: String,
+    sha256_url: Option<String>,
+    app: AppHandle,
+    state: State<'_, ManagedState>,
+) -> Result<(), String> {
+    if let Ok(mut ctrl) = state.0.lock() {
+        ctrl.stop_internal();
+    }
+
+    tauri::async_runtime::spawn_blocking(move || {
+        updater::download_and_launch_installer(&download_url, sha256_url.as_deref())
+    })
+    .await
+    .map_err(|e| format!("Update installer task failed: {e}"))??;
+
+    // Exit cleanly so the per-user NSIS installer can overwrite binaries without lock errors.
+    app.exit(0);
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -354,7 +385,9 @@ pub fn run() {
             set_buffer_ms,
             set_volume,
             set_muted,
-            get_stats
+            get_stats,
+            check_for_update,
+            download_and_install_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running rustifyAudio");

@@ -8,4 +8,70 @@ body {
   background-color: #09090b;
   color: #fafafa;
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+/* Tactile oversized gradient slider for Windows Desktop Receiver */
+input[type="range"].rustify-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 12px;
+  border-radius: 9999px;
+  background: transparent;
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"].rustify-slider::-webkit-slider-runnable-track {
+  height: 12px;
+  border-radius: 9999px;
+  background: transparent;
+}
+
+input[type="range"].rustify-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -5px;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 35% 30%, #fff7ed 0%, #fb923c 45%, #ea580c 100%);
+  border: 2px solid #09090b;
+  box-shadow: 0 0 0 1px rgba(251, 146, 60, 0.7), 0 4px 12px rgba(234, 88, 12, 0.45);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms ease;
+}
+
+input[type="range"].rustify-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.1);
+  box-shadow: 0 0 0 2px rgba(253, 186, 116, 0.85), 0 6px 16px rgba(234, 88, 12, 0.6);
+}
+
+input[type="range"].rustify-slider:active::-webkit-slider-thumb {
+  transform: scale(1.16);
+}
+
+input[type="range"].rustify-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 35% 30%, #fff7ed 0%, #fb923c 45%, #ea580c 100%);
+  border: 2px solid #09090b;
+  box-shadow: 0 0 0 1px rgba(251, 146, 60, 0.7), 0 4px 12px rgba(234, 88, 12, 0.45);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+input[type="range"].rustify-slider:focus-visible {
+  outline: 2px solid #f97316;
+  outline-offset: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

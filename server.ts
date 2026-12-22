@@ -67,6 +67,113 @@ async function startServer() {
     res.json({ ok: true, activeRooms: rooms.size });
   });
 
+  // Strict allowlisted GitHub Release lookup with 60s memory cache for direct executable downloads
+  const REPO_OWNER_NAME = "abdelghani-dari/RustifyAudio";
+  const DEFAULT_WINDOWS_URL = `https://github.com/${REPO_OWNER_NAME}/releases/latest/download/rustifyAudio-windows-setup.exe`;
+  const DEFAULT_ANDROID_URL = `https://github.com/${REPO_OWNER_NAME}/releases/latest/download/rustifyAudio-android.apk`;
+  const DEFAULT_CHECKSUM_URL = `https://github.com/${REPO_OWNER_NAME}/releases/latest/download/SHA256SUMS.txt`;
+  const ALLOWED_RELEASE_HOST = `https://github.com/${REPO_OWNER_NAME}/releases/`;
+
+  interface LatestReleasePayload {
+    repo: string;
+    tag: string;
+    version: string;
+    publishedAt: string | null;
+    windowsUrl: string;
+    windowsSizeBytes: number | null;
+    androidUrl: string;
+    androidSizeBytes: number | null;
+    checksumUrl: string;
+  }
+
+  let cachedRelease: { data: LatestReleasePayload; expiresAt: number } | null = null;
+
+  app.get("/api/latest-release", async (_req, res) => {
+    const now = Date.now();
+    if (cachedRelease && cachedRelease.expiresAt > now) {
+      res.setHeader("Cache-Control", "public, max-age=60");
+      res.json(cachedRelease.data);
+      return;
+    }
+
+    const fallback: LatestReleasePayload = {
+      repo: REPO_OWNER_NAME,
+      tag: "v0.2.0",
+      version: "0.2.0",
+      publishedAt: null,
+      windowsUrl: DEFAULT_WINDOWS_URL,
+      windowsSizeBytes: null,
+      androidUrl: DEFAULT_ANDROID_URL,
+      androidSizeBytes: null,
+      checksumUrl: DEFAULT_CHECKSUM_URL,
+    };
+
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      const ghRes = await fetch(
+        `https://api.github.com/repos/${REPO_OWNER_NAME}/releases/latest`,
+        {
+          headers: {
+            Accept: "application/vnd.github+json",
+            "User-Agent": "rustifyAudio-web/0.2.0",
+          },
+          signal: controller.signal,
+        }
+      );
+      clearTimeout(timeout);
+
+      if (!ghRes.ok) {
+        res.json(fallback);
+        return;
+      }
+
+      const raw = (await ghRes.json()) as {
+        tag_name?: string;
+        published_at?: string;
+        assets?: Array<{
+          name?: string;
+          browser_download_url?: string;
+          size?: number;
+        }>;
+      };
+
+      const tag = typeof raw.tag_name === "string" && raw.tag_name.trim() ? raw.tag_name.trim() : fallback.tag;
+      const version = tag.replace(/^v/i, "");
+      const assets = Array.isArray(raw.assets) ? raw.assets : [];
+
+      const findAsset = (name: string) =>
+        assets.find(
+          (a) =>
+            a.name === name &&
+            typeof a.browser_download_url === "string" &&
+            a.browser_download_url.startsWith(ALLOWED_RELEASE_HOST)
+        );
+
+      const winAsset = findAsset("rustifyAudio-windows-setup.exe");
+      const andAsset = findAsset("rustifyAudio-android.apk");
+      const shaAsset = findAsset("SHA256SUMS.txt");
+
+      const data: LatestReleasePayload = {
+        repo: REPO_OWNER_NAME,
+        tag,
+        version,
+        publishedAt: typeof raw.published_at === "string" ? raw.published_at : null,
+        windowsUrl: winAsset?.browser_download_url ?? DEFAULT_WINDOWS_URL,
+        windowsSizeBytes: typeof winAsset?.size === "number" ? winAsset.size : null,
+        androidUrl: andAsset?.browser_download_url ?? DEFAULT_ANDROID_URL,
+        androidSizeBytes: typeof andAsset?.size === "number" ? andAsset.size : null,
+        checksumUrl: shaAsset?.browser_download_url ?? DEFAULT_CHECKSUM_URL,
+      };
+
+      cachedRelease = { data, expiresAt: now + 60_000 };
+      res.setHeader("Cache-Control", "public, max-age=60");
+      res.json(data);
+    } catch {
+      res.json(fallback);
+    }
+  });
+
   // Real-time WebSocket signaling server for peer-to-peer WebRTC audio pairing
   const wss = new WebSocketServer({ noServer: true });
 

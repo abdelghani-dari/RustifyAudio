@@ -13,6 +13,7 @@ import desktopIconSvg from "../../monorepo/desktop/src-tauri/icons/icon.svg?raw"
 import protocolRs from "../../monorepo/desktop/src-tauri/src/protocol.rs?raw";
 import audioRs from "../../monorepo/desktop/src-tauri/src/audio.rs?raw";
 import networkRs from "../../monorepo/desktop/src-tauri/src/network.rs?raw";
+import updaterRs from "../../monorepo/desktop/src-tauri/src/updater.rs?raw";
 import libRs from "../../monorepo/desktop/src-tauri/src/lib.rs?raw";
 import mainRs from "../../monorepo/desktop/src-tauri/src/main.rs?raw";
 import desktopPkg from "../../monorepo/desktop/package.json?raw";
@@ -29,11 +30,14 @@ import androidSettings from "../../monorepo/android/settings.gradle.kts?raw";
 import androidGradle from "../../monorepo/android/app/build.gradle.kts?raw";
 import androidProguard from "../../monorepo/android/app/proguard-rules.pro?raw";
 import androidManifest from "../../monorepo/android/app/src/main/AndroidManifest.xml?raw";
+import androidFilePaths from "../../monorepo/android/app/src/main/res/xml/file_paths.xml?raw";
 import androidStrings from "../../monorepo/android/app/src/main/res/values/strings.xml?raw";
 import androidIconXml from "../../monorepo/android/app/src/main/res/drawable/ic_launcher_foreground.xml?raw";
+import androidBrandLogoXml from "../../monorepo/android/app/src/main/res/drawable/ic_brand_logo.xml?raw";
 import packetBuilderKt from "../../monorepo/android/app/src/main/java/local/rustifyaudio/android/PacketBuilder.kt?raw";
 import qrScannerKt from "../../monorepo/android/app/src/main/java/local/rustifyaudio/android/QrScannerActivity.kt?raw";
 import audioServiceKt from "../../monorepo/android/app/src/main/java/local/rustifyaudio/android/AudioBridgeService.kt?raw";
+import appUpdaterKt from "../../monorepo/android/app/src/main/java/local/rustifyaudio/android/AppUpdater.kt?raw";
 import mainActivityKt from "../../monorepo/android/app/src/main/java/local/rustifyaudio/android/MainActivity.kt?raw";
 
 export type ModuleGroup = "automation" | "desktop-rust" | "desktop-ui" | "android";
@@ -122,12 +126,21 @@ export const MONOREPO_FILES: MonorepoFile[] = [
     content: networkRs,
   },
   {
+    id: "updater-rs",
+    path: "desktop/src-tauri/src/updater.rs",
+    label: "src/updater.rs",
+    group: "desktop-rust",
+    language: "rust",
+    summary: "HTTPS-only GitHub Releases checker with SHA-256 verification and in-app per-user installer launch.",
+    content: updaterRs,
+  },
+  {
     id: "lib-rs",
     path: "desktop/src-tauri/src/lib.rs",
     label: "src/lib.rs",
     group: "desktop-rust",
     language: "rust",
-    summary: "Tauri v2 IPC commands exposing QR SVG/JSON, WASAPI devices, start/stop, buffer target, volume/mute, and live stats.",
+    summary: "Tauri v2 IPC commands exposing QR SVG/JSON, WASAPI devices, 40ms/50% defaults, volume/mute, live stats, and in-app updates.",
     content: libRs,
   },
   {
@@ -266,12 +279,21 @@ export const MONOREPO_FILES: MonorepoFile[] = [
     content: qrScannerKt,
   },
   {
+    id: "android-updater",
+    path: "android/app/src/main/java/local/rustifyaudio/android/AppUpdater.kt",
+    label: "AppUpdater.kt",
+    group: "android",
+    language: "kotlin",
+    summary: "Zero-dependency HTTPS GitHub Releases updater with SHA-256 verification and scoped FileProvider install.",
+    content: appUpdaterKt,
+  },
+  {
     id: "android-main",
     path: "android/app/src/main/java/local/rustifyaudio/android/MainActivity.kt",
     label: "MainActivity.kt",
     group: "android",
     language: "kotlin",
-    summary: "Minimalist dark Android launcher with QR scan trigger, System Playback / Microphone switch, and Stop control.",
+    summary: "Minimalist dark Android launcher with vector logo, rounded icon buttons, System/Mic switch, and floating updater.",
     content: mainActivityKt,
   },
   {
@@ -280,8 +302,26 @@ export const MONOREPO_FILES: MonorepoFile[] = [
     label: "AndroidManifest.xml",
     group: "android",
     language: "xml",
-    summary: "Permissions, custom vector icon, and mediaProjection|microphone foreground service manifest.",
+    summary: "Hardened manifest with usesCleartextTraffic=false, allowBackup=false, and scoped FileProvider.",
     content: androidManifest,
+  },
+  {
+    id: "android-file-paths",
+    path: "android/app/src/main/res/xml/file_paths.xml",
+    label: "xml/file_paths.xml",
+    group: "android",
+    language: "xml",
+    summary: "Strict cache-only FileProvider path configuration for in-app updates.",
+    content: androidFilePaths,
+  },
+  {
+    id: "android-brand-logo",
+    path: "android/app/src/main/res/drawable/ic_brand_logo.xml",
+    label: "ic_brand_logo.xml",
+    group: "android",
+    language: "xml",
+    summary: "Embedded Rust-orange gradient vector logo rendered inside the mobile app.",
+    content: androidBrandLogoXml,
   },
   {
     id: "android-icon",
