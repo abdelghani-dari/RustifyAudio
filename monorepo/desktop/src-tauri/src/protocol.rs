@@ -137,14 +137,4 @@ impl SharedBridgeState {
     pub fn volume(&self) -> f32 {
         f32::from_bits(self.volume_bits.load(Ordering::Relaxed))
     }
-
-    pub fn reset_counters(&self) {
-        self.packets_received.store(0, Ordering::Relaxed);
-        self.packets_lost.store(0, Ordering::Relaxed);
-        self.packets_late.store(0, Ordering::Relaxed);
-        self.underruns.store(0, Ordering::Relaxed);
-        self.jitter_us.store(0, Ordering::Relaxed);
-        self.buffer_fill_frames.store(0, Ordering::Relaxed);
-        self.last_packet_epoch_ms.store(0, Ordering::Relaxed);
-    }
 }

@@ -37,8 +37,8 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [3/4] Generating Windows icon from vector logo...
-call npx tauri icon src-tauri\icons\icon.svg
+echo [3/4] Generating Windows icon from logo...
+call npx tauri icon src-tauri\icons\icon.png
 
 echo [4/4] Building standalone Windows 11 .exe installer...
 call npx tauri build

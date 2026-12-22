@@ -25,13 +25,18 @@ jobs:
       - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: monorepo/desktop/src-tauri -> target
+
       - name: Install desktop dependencies
         working-directory: monorepo/desktop
         run: npm install
 
-      - name: Generate Windows app icons from vector logo
+      - name: Generate Tauri Windows icon.ico and PNGs from 512px logo
         working-directory: monorepo/desktop
-        run: npx tauri icon src-tauri/icons/icon.svg
+        run: npx tauri icon src-tauri/icons/icon.png
 
       - name: Compile Windows 11 Tauri v2 release installer
         working-directory: monorepo/desktop
