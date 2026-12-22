@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Minimal local capability for rustifyAudio desktop window",
+  "windows": ["main"],
+  "permissions": [
+    "core:default"
+  ]
+}

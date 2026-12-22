@@ -1,0 +1,6 @@
+{
+  "name": "rustifyAudio",
+  "description": "Ultra-lightweight, low-latency LAN audio bridge between Android and Windows 11 over UDP with QR code pairing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

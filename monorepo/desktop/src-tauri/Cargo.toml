@@ -1,0 +1,30 @@
+[package]
+name = "rustify-audio"
+version = "0.1.0"
+description = "Ultra-lightweight low-latency LAN audio bridge (Android -> Windows 11) over UDP"
+authors = ["rustifyAudio"]
+edition = "2021"
+
+[lib]
+name = "rustify_audio_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+cpal = "0.15"
+ringbuf = "0.4"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+local-ip-address = "0.6"
+rand = "0.8"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+opt-level = 3
+panic = "abort"
+strip = true
